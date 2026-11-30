@@ -2,6 +2,6 @@
 # Pin minimum versions; the CI workflow (.github/workflows/ci.yml) installs
 # these for both lint and test jobs.
 
-PyYAML>=6.0.3
+PyYAML>=6.0.4
 pytest>=9.1.1
 scipy>=1.18.0
