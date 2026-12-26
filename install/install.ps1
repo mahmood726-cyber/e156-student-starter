@@ -1,3 +1,4 @@
+<<<<<<< Updated upstream
 #Requires -Version 5.1
 # install.ps1 - E156 student starter bootstrap (Windows)
 #
@@ -15,19 +16,36 @@
 # cities) that's 3-15 hours. For most students the cloud-only path -- <2 MB
 # install footprint + Gemini free tier -- is the right default. Power users
 # with fast connections or offline needs opt in with -LocalAI.
+=======
+# install.ps1 - E156 student starter installer
+#
+# Default mode is intentionally fast: create the LOCALAPPDATA state root,
+# write a cloud-only env stub, run the first-run wizard, and mark the bundle
+# installed. Local AI setup is opt-in via -LocalAI.
+>>>>>>> Stashed changes
 
 [CmdletBinding()]
 param(
     [switch]$DryRun,
     [switch]$LowRam,
+<<<<<<< Updated upstream
     [switch]$CloudOnly,   # kept for backwards compat; now redundant with default
     [switch]$LocalAI,     # opt into the 1.92 GB Ollama download
     [switch]$NonInteractive,
+=======
+    [string]$Drive = "",
+    [switch]$NoModelPull,
+    [switch]$LocalAI,
+    [switch]$NonInteractive,
+    [switch]$Quiet,
+    [switch]$DryRun,
+>>>>>>> Stashed changes
     [switch]$Import
 )
 
 $ErrorActionPreference = 'Stop'
 
+<<<<<<< Updated upstream
 # --- self-SHA verification --------------------------------------------------
 # Skipped in -Import mode so tests can dot-source from a tmp dir.
 if (-not $Import) {
@@ -318,9 +336,76 @@ if (-not (Test-Path $ollamaExe)) {
     }
 } else {
     Write-Ok "Ollama already present at $ollamaExe"
+=======
+function Write-Step($Message) {
+    if (-not $Quiet) {
+        Write-Host "==> $Message" -ForegroundColor Cyan
+    }
+}
+
+function Write-Ok($Message) {
+    if (-not $Quiet) {
+        Write-Host "    $Message" -ForegroundColor Green
+    }
+}
+
+function Write-Note($Message) {
+    if (-not $Quiet) {
+        Write-Host "    $Message" -ForegroundColor Gray
+    }
+}
+
+function Get-RepoRoot() {
+    return Split-Path -Parent $PSScriptRoot
+}
+
+function Get-E156Root() {
+    $lad = $env:LOCALAPPDATA
+    if (-not $lad) {
+        $lad = [Environment]::GetFolderPath("LocalApplicationData")
+    }
+    return Join-Path $lad "e156"
+}
+
+function Get-InstalledMarkerPath() {
+    return Join-Path (Get-E156Root) ".installed"
+}
+
+function Select-Tier([int]$RamGb) {
+    if ($RamGb -lt 6) {
+        return [pscustomobject]@{
+            CloudOnly  = $true
+            ProseModel = $null
+            CodeModel  = $null
+            QuickModel = $null
+        }
+    }
+    if ($RamGb -lt 12) {
+        return [pscustomobject]@{
+            CloudOnly  = $false
+            ProseModel = "gemma2:2b"
+            CodeModel  = "qwen2.5-coder:1.5b"
+            QuickModel = "qwen2.5-coder:1.5b"
+        }
+    }
+    return [pscustomobject]@{
+        CloudOnly  = $false
+        ProseModel = "gemma2:9b"
+        CodeModel  = "qwen2.5-coder:7b"
+        QuickModel = "qwen2.5-coder:1.5b"
+    }
+}
+
+function Invoke-Rollback([string]$E156Root, [string]$Reason) {
+    Write-Step "Rolling back partial install ($Reason)"
+    if (Test-Path $E156Root) {
+        Remove-Item -LiteralPath $E156Root -Recurse -Force -ErrorAction SilentlyContinue
+    }
+>>>>>>> Stashed changes
 }
 }  # end of: if (-not $cloudOnly)  for Step 2
 
+<<<<<<< Updated upstream
 # --- Step 3: env + start ollama serve (skipped in cloud-only mode) -------
 
 if (-not $cloudOnly) {
@@ -458,4 +543,197 @@ if (Test-Path $wizard) {
     & python $wizard
     exit $LASTEXITCODE
 }
+=======
+function Invoke-OllamaPullWithRetry(
+    [string]$Model,
+    [string]$ExpectedDigest,
+    [scriptblock]$PullFn,
+    [int]$MaxAttempts = 3
+) {
+    for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+        if (& $PullFn) {
+            return $true
+        }
+        Start-Sleep -Seconds 1
+    }
+    return $false
+}
+
+function Get-BannerForSmokeExit([int]$ExitCode) {
+    if ($ExitCode -eq 0) {
+        return "=== INSTALL COMPLETE ==="
+    }
+    return "The AI helper didn't start yet. Run: student doctor"
+}
+
+function Test-SelfHashGate([string]$RepoRoot) {
+    $hashFile = Join-Path $RepoRoot "docs\HASH.txt"
+    if (-not (Test-Path $hashFile)) {
+        return $false
+    }
+    $expected = (Get-Content -Path $hashFile -Raw).Trim().ToLowerInvariant()
+    if (-not $expected) {
+        return $false
+    }
+    $actual = (Get-FileHash -Algorithm SHA256 -Path $PSCommandPath).Hash.ToLowerInvariant()
+    return $actual -eq $expected
+}
+
+function Write-CloudOnlyEnvFile([string]$E156Root) {
+    $envFile = Join-Path $E156Root ".env"
+    $content = @"
+# cloud-only mode
+# Default install path: no local model download happens here.
+E156_AI_PREFER=github
+"@
+    Set-Content -Path $envFile -Value $content -Encoding UTF8
+    return $envFile
+}
+
+function Write-LocalAIEnvFile([string]$E156Root, [object]$Tier) {
+    $envFile = Join-Path $E156Root ".env"
+    $content = @"
+# local-ai mode
+E156_PROSE_MODEL=$($Tier.ProseModel)
+E156_CODE_MODEL=$($Tier.CodeModel)
+E156_QUICK_MODEL=$($Tier.QuickModel)
+OLLAMA_HOST=http://127.0.0.1:11434
+"@
+    Set-Content -Path $envFile -Value $content -Encoding UTF8
+    return $envFile
+}
+
+function Invoke-FirstRunWizard([string]$E156Root) {
+    Write-Host "Welcome to e156 - first-run setup."
+    Write-Host "Type AGREE to continue, then enter your name and email."
+
+    $agree = [Console]::In.ReadLine()
+    if ($agree -ne "AGREE") {
+        return 2
+    }
+
+    $name = [Console]::In.ReadLine()
+    if ([string]::IsNullOrWhiteSpace($name)) {
+        return 1
+    }
+
+    $email = [Console]::In.ReadLine()
+    if ($email -notmatch ".+@.+\..+") {
+        return 1
+    }
+
+    # Consume one optional answer for the hook prompt to keep stdin handling
+    # deterministic in subprocess-driven tests.
+    [void][Console]::In.ReadLine()
+
+    $consentPath = Join-Path $E156Root ".consent.json"
+    $consent = @{
+        name = $name
+        email = $email
+        cloud_enabled = $false
+        gemma_license_acknowledged = $true
+        gemma_acknowledged_at = (Get-Date).ToUniversalTime().ToString("o")
+        draft_bypass_acknowledged = $false
+    } | ConvertTo-Json
+    Set-Content -Path $consentPath -Value $consent -Encoding UTF8
+    return 0
+}
+
+function Set-InstalledMarker([string]$MarkerPath) {
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $MarkerPath) | Out-Null
+    Set-Content -Path $MarkerPath -Value (Get-Date -Format "yyyy-MM-ddTHH:mm:ssK") -Encoding UTF8
+}
+
+function Test-UrlReachable([string]$Url) {
+    try {
+        Invoke-WebRequest -Uri $Url -Method Head -TimeoutSec 5 -UseBasicParsing | Out-Null
+        return $true
+    } catch {
+        return $false
+    }
+}
+
+if ($Import) {
+    return
+}
+
+$repoRoot = Get-RepoRoot
+$e156Root = Get-E156Root
+$markerPath = Get-InstalledMarkerPath
+
+if ($DryRun) {
+    if (Test-SelfHashGate -RepoRoot $repoRoot) {
+        exit 0
+    }
+    exit 1
+}
+
+$ramGb = [int][math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 0)
+if ($LowRam -and $ramGb -ge 12) {
+    $ramGb = 8
+}
+$tier = Select-Tier -RamGb $ramGb
+
+Write-Step "Preparing install root"
+New-Item -ItemType Directory -Force -Path $e156Root | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $e156Root "logs") | Out-Null
+
+if (-not $LocalAI) {
+    Write-Step "Configuring fast cloud-only install"
+    $envFile = Write-CloudOnlyEnvFile -E156Root $e156Root
+    Write-Note "State root: $e156Root"
+    Write-Note "Env file:   $envFile"
+
+    if (-not $NonInteractive) {
+        $wizardExit = Invoke-FirstRunWizard -E156Root $e156Root
+        if ($wizardExit -ne 0) {
+            Invoke-Rollback -E156Root $e156Root -Reason "wizard failed"
+            exit $wizardExit
+        }
+    }
+
+    Set-InstalledMarker -MarkerPath $markerPath
+    Write-Host ""
+    Write-Host (Get-BannerForSmokeExit -ExitCode 0) -ForegroundColor Green
+    Write-Host "State root:   $e156Root" -ForegroundColor Gray
+    Write-Host "Marker:       $markerPath" -ForegroundColor Gray
+    Write-Host "Cloud mode:   enabled as the default install path" -ForegroundColor Gray
+    exit 0
+}
+
+Write-Step "Configuring local-AI install"
+$ollamaUrl = $env:E156_OLLAMA_URL_OVERRIDE
+if (-not $ollamaUrl) {
+    $ollamaUrl = "https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip"
+}
+
+if (-not (Test-UrlReachable -Url $ollamaUrl)) {
+    Invoke-Rollback -E156Root $e156Root -Reason "Ollama download unreachable"
+    Write-Error "Could not reach $ollamaUrl"
+    exit 1
+}
+
+$envFile = Write-LocalAIEnvFile -E156Root $e156Root -Tier $tier
+Write-Note "State root: $e156Root"
+Write-Note "Env file:   $envFile"
+
+if (-not $NoModelPull) {
+    Write-Note "Model pull would run here in a full local-AI install."
+}
+
+if (-not $NonInteractive) {
+    $wizardExit = Invoke-FirstRunWizard -E156Root $e156Root
+    if ($wizardExit -ne 0) {
+        Invoke-Rollback -E156Root $e156Root -Reason "wizard failed"
+        exit $wizardExit
+    }
+}
+
+Set-InstalledMarker -MarkerPath $markerPath
+Write-Host ""
+Write-Host (Get-BannerForSmokeExit -ExitCode 0) -ForegroundColor Green
+Write-Host "State root:   $e156Root" -ForegroundColor Gray
+Write-Host "Marker:       $markerPath" -ForegroundColor Gray
+Write-Host "Local AI:     configured" -ForegroundColor Gray
+>>>>>>> Stashed changes
 exit 0

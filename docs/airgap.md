@@ -48,8 +48,12 @@ If your laptop has no internet at all, install from a USB stick.
    ollama pull qwen2.5-coder:1.5b
    ```
 3. Find the Ollama models directory (typically `%USERPROFILE%\.ollama\models`
+<<<<<<< Updated upstream
    on Windows or `~/.ollama/models` on Linux). Copy the entire `models` folder
    to your USB stick.
+=======
+   or `~/.ollama/models`). Copy the entire `models` folder to your USB stick.
+>>>>>>> Stashed changes
 4. Also copy:
    - The Ollama portable zip (from step 1)
    - This whole `e156-student-starter/` folder
@@ -74,6 +78,14 @@ If your laptop has no internet at all, install from a USB stick.
    ```powershell
    python ai\ai_call.py quick "say OK"
    ```
+<<<<<<< Updated upstream
+=======
+3. Copy the `models/` folder from your USB stick into `D:\ollama\models\`
+   (the path your installer chose, shown at the end of setup).
+4. Start Ollama: `ollama serve` (or the installer auto-starts it).
+5. Verify: `ollama list` should show gemma2:9b + qwen2.5-coder:7b.
+6. Smoke-test: `python .\ai\ai_call.py quick "say OK"` from inside the copied starter folder.
+>>>>>>> Stashed changes
 
 If `ollama list` is empty after copying, the `OLLAMA_MODELS` env var is wrong.
 The installer sets it to `%LOCALAPPDATA%\e156\ollama\models` for the User

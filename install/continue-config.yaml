@@ -14,7 +14,7 @@
 #   1. Install the Continue extension in VS Code:
 #      https://marketplace.visualstudio.com/items?itemName=Continue.continue
 #   2. Copy this file to ~/.continue/config.yaml
-#      (on Windows: C:\Users\<you>\.continue\config.yaml)
+#      (on Windows: %USERPROFILE%\.continue\config.yaml)
 #   3. Restart VS Code.
 #   4. Open the Continue panel and it should connect to your local Ollama.
 
